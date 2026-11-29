@@ -78,24 +78,18 @@ drafted, what you did with the draft.]
 
 ## Why I Chose This Issue
 
-[1-2 paragraphs in your own words: how you searched, what your scan
-surfaced, what your scout's verdict said, why this issue fits your
-profile, and what you hope to learn. If your scout's verdict on it
-was reject and you chose it anyway, say so here and say why; choosing
-against your own tool silently is what loses points. Close with an
-honest read of the tool itself: where the scout fell short on a real
-wild search and what you changed or would change, or what convinced
-you it held up. **Record the link to your claim comment in this section too.**
-Not claimed yet? Write `claim pending` and today's date where the link goes,
-and add the link the moment your claim lands.]
+I found openbench-ai #107 with my own scout on Nov 15. After my first company-filter search overwhelmed me, I wrote a new strategy from my fit profile: three `gh search issues` queries for `good first issue` bugs and features in Python and TypeScript, with at most two results per repository. The scan returned 274 unique issues, and the scout graded the top five. All five were accepted. #107 was rank 4, surfaced by the Python query. Before that I had graded openslop #1221 and devtrack #1479 directly (both accepted), and by hand I had checked cursor-boston #553, flisk #4190 and a few others. #1221 was taken within a day, #1479 turned out to be already done, #553's work had already merged, and flisk #4190's port half looked already fixed, so I dropped them. The scout's verdict on #107 was accept on all six checks I had then. It gave no difficulty note, because I did not patch my rubric with `scope-feasible` and its difficulty note until Nov 24. By that note's definition, I would have called it straightforward: the issue names `metric_score_kind` in `src/openbench/itemscores.py` and lists four tasks.
+
+It fits what I asked for in my profile: Python, tooling for AI evaluation, and a small, well-specified bug I could finish quickly, opened by the repo's owner. The repo is run by one owner, not a company with paid maintainers, so it does not match the company-backed part of my profile; I took it for the language, the size, and the clear task list. I hoped to learn how a real fix gets from a claim comment to a merged pull request in someone else's repo. Before claiming I checked by hand that the bug was still there and that nobody was on it. My claim comment, posted Nov 15 as kelp-Shake with a plan and a one-week promise: https://github.com/lakshaychhaba0001-sys/openbench-ai/issues/107#issuecomment-6902364521. The claim went up before I installed my voice guard (Nov 24), so the guard did not check it.
+
+An honest read of the scout: its accept on #107 held up, since the owner confirmed my plan an hour after I claimed it and merged my PR eight days later. But it failed in four other places. Its accepts went stale (openslop #1221 within a day), its `unclaimed` check ignored a merged PR (cursor-boston #553), nothing checked that the problem still exists (devtrack #1479), and "fewest comments first" decided nothing because every top result had 0 comments. I only applied the fixes to my rubric and strategy on Nov 23, after the contribution, so none of them affected this choice. On Nov 24 I re-graded #553 and #1479 and both are now rejected, and the next day a re-grade rejected another accept, pi-mcp-extension #338, which a merged PR had closed in a day. The tie-break did not change the top of the list.
 
 **Toolkit**
 
-- Tool: issue-scout (your scout: your search strategy, your rubric),
-  and how you used it
-- What it produced: [the scan and its verdict on this issue, described]
-- Difficulties: [where it fell short, or "none met" if none did]
-- What changed: [what you patched or would update, or "nothing"]
+- Tool: issue-scout, my scout (my search strategy, my rubric). I ran a scan with my own three queries on Nov 15, graded the top five, then graded and checked other candidates by hand.
+- What it produced: a ranked scan of 274 unique issues, five graded and all accepted, with #107 at rank 4 (accept on all six checks). On Nov 24 and 25 it produced re-grades and a difficulty note for three newer accepts.
+- Difficulties: its accepts go stale within days; `unclaimed` ignored a merged PR; no check asked whether the problem still exists; the tie-break separated nothing; and I forgot to apply my own fixes until after the contribution. I confirmed #107 by hand because the scout could not.
+- What changed: on Nov 23 I added a merged-PR rule to `unclaimed`, a seventh required check `still-exists`, a quote of `author_association` in `direction-settled`, and a tie-break by opener association then oldest creation date. On Nov 24 I replaced `bounded-work` with the staff's `scope-feasible` row and added the difficulty note (straightforward, moderate, ambitious). It never changed a verdict, as intended.
 
 ---
 
