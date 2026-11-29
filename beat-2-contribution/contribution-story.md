@@ -58,21 +58,17 @@ one in the week it belongs to.
 
 I installed the scout and first aimed it at startups, hand-verifying 29 company-backed repos. It overwhelmed me: there was too much to sift through, verifying that each repo was really company-backed took too long, and the good issues were rare or already taken. The ones I did find did not excite me and felt like work I would leave to the last minute and do poorly, so on Nov 11 I reset it and looked for open source products I would enjoy. The scout still fell short: its accepts went stale (openslop #1221 closed within a day), its `unclaimed` check ignored a merged PR (cursor-boston #553), and nothing checked that the problem still exists (devtrack #1479 passed 6 of 6 with nothing left to fix). I checked the code by hand before claiming openbench-ai issue #107, which my PR #188 later fixed and the owner merged,. Only afterward, on Nov 23, did I fix each failure: a merged-PR rule in `unclaimed` (cursor-boston #553), a `still-exists` check (devtrack #1479), and a tie-break on the opener's association and then oldest creation date, because every top-12 result had 0 comments and "fewest comments first" decided nothing. On Nov 24 I re-graded #553 and #1479 and both are now rejected (#1479 also failed on a new assignee, so only `still-exists` shows that fix working). A full re-scan ran the tie-break as written, but every tied result was an owner-filed bug opened in the last few days, so it separated nothing and the fix did not change the top of the list.
 
-**Unit 6: [one line on the tool work]**
+**Unit 6: Installed the voice guard and patched my scout's scope check, but my claim was already posted and I have no repo memory file**
 
-[2-4 sentences: the voice-guard, the repo-memory file. What broke or
-fell short, and what changed because of it. "Nothing broke" counts when
-it is true - say how you know.]
+I installed the voice guard on Nov 24, after my claim on #107 was already posted, so the guard never saw it. I wrote four upstream rules (two for claims, one for questions, one for pings), and the wiring test passed: the guard stopped `gh issue comment --help` with "no body the guard can read". The first time I ran the checker by hand, on my own rules file, it stopped it by quoting my own "name a detail from the issue" rule, which showed it works. I also replaced my rubric's `bounded-work` check with `scope-feasible` and added a difficulty note; re-grading three of my accepts gave two straightforward notes, and the third had been closed by a merged PR within a day. I have not written a `CLAUDE.local.md` memory file for openbench-ai, and I have no measurement that it would have helped, because the PR was already merged.
 
-**Unit 7: [one line on the tool work]**
+**Unit 7: Did not build ship-gate before my PR; I ran its checks by hand**
 
-[2-4 sentences: the ship-gate and your gate manifest. What it produced
-on your real branch, what fought you, what changed because of it.]
+I opened PR #188 on Nov 22 without a `ship-gate` hook or a gate manifest, so there is no gate output from my real branch. The checks it would run, I ran by hand: the full `pytest -W error::SyntaxWarning` (724 passed, 19 skipped), `ruff check`, and a look at the diff, which touched four files (+181, -23) and nothing outside the issue. What fell short is that nothing checked the PR package before it went up, and the PR happened to need no changes. What I would change is to build the gate before opening a PR, not after.
 
-**Unit 8: [one line on the tool work]**
+**Unit 8: Did not build the PR-monitor; the owner merged my PR before there was anything to monitor**
 
-[2-4 sentences: the PR-monitor and your playbook. What it read, what it
-drafted, what you did with the draft.]
+I did not build the PR-monitor or a playbook, so it read nothing and drafted nothing. I read the PR thread myself, and the owner merged PR #188 about eleven hours after I opened it, with one comment and no requested changes. A monitor would have had no feedback to draft a reply to, so I cannot say whether it would have helped. I suggest building it before the next PR, where review feedback is more likely.
 
 ---
 
@@ -115,10 +111,10 @@ Before the fix, a plain `analyze` or `rank` on a plugin metric reported `score_k
 
 **Toolkit**
 
-- Tool:
-- What it produced:
-- Difficulties:
-- What changed:
+- Tool: Claude Code, used to read the issue, its thread, and the code it names (`metric_score_kind`, `load_plugins`, `create_metric`) and to check my reading of them. None of my course tools was run on this step.
+- What it produced: the root cause traced to `src/openbench/itemscores.py` (around lines 32-38), and the finding that `load_plugins` loads each group once per process but does not cache a group that failed to load.
+- Difficulties: I saw that a failed group is not cached, but my first plan did not account for the cost of retrying it on every lookup until the owner pointed it out.
+- What changed: the plan gained the `_plugin_load_failed` flag (see Solution Approach).
 
 ---
 
@@ -144,10 +140,10 @@ macOS (Darwin 25.6.0), Python 3.12.13 in a virtual environment, openbench 0.5.0 
 
 **Toolkit**
 
-- Tool:
-- What it produced:
-- Difficulties:
-- What changed:
+- Tool: the custom metric tutorial's own commands, run with Claude Code's help. I did not run `repro-check` on this reproduction.
+- What it produced: `comparison.json` and `ranking.json` reporting `score_kind: unknown`, and `comparison-binary.json` reporting `binary` through the launcher.
+- Difficulties: the tutorial plugin stayed installed in my virtual environment, and my larger real-model comparison in `run-107/` took three runs (the `v1` to `v3` files).
+- What changed: I removed the leftover plugin before running the repo's tests. Next time I would run `repro-check` on the report before building.
 
 ---
 
@@ -172,10 +168,10 @@ Deviation: step 2 was not in my first plan, which I posted in my claim comment. 
 
 **Toolkit**
 
-- Tool:
-- What it produced:
-- Difficulties:
-- What changed:
+- Tool: Claude Code, for tracing the code and drafting the plan. I did not run `plan-check` on it. The plan went out in my claim comment, and the owner reviewed it there.
+- What it produced: a four-step plan that the owner approved ("The plan looks right").
+- Difficulties: the plan missed that a broken plugin would be retried on every lookup, which the owner raised.
+- What changed: I added the `_plugin_load_failed` flag and recorded it as a deviation.
 
 ---
 
@@ -193,17 +189,14 @@ The tutorial test, which now asserts `score_kind` is `binary` on the plain `comp
 
 **Toolkit**
 
-- Tool:
-- What it produced:
-- Difficulties:
-- What changed:
+- Tool: pytest and ruff, run through Claude Code.
+- What it produced: five new tests in `tests/test_metric_score_kind_plugins.py`, a changed tutorial test, and a full run of 724 passed, 19 skipped, with ruff clean.
+- Difficulties: the bug only shows in a fresh process, so ordinary in-process tests would not catch it. I used fresh interpreters and a throwaway plugin on `PYTHONPATH`.
+- What changed: nothing after the first full run.
 
 ---
 
 ## Implementation Notes
-
-[A running log, added to as you work. Date each entry. What you
-built, decisions you made when you made them, wrong turns included.]
 
 **Nov 15**
 
@@ -223,10 +216,10 @@ The owner merged the PR (merge commit 2e7cb55) and closed #107. I then applied t
 
 **Toolkit**
 
-- Tool:
-- What it produced:
-- Difficulties:
-- What changed:
+- Tool: Claude Code for editing, and git for the branch and commit.
+- What it produced: branch `fix/107-plugin-score-kind` and one commit, 9b45646, changing four files (+181, -23).
+- Difficulties: none met during the build. I held the commit until the fix was finished.
+- What changed: nothing.
 
 ---
 
@@ -246,10 +239,10 @@ The owner merged the PR (merge commit 2e7cb55) and closed #107. I then applied t
 
 **Toolkit**
 
-- Tool:
-- What it produced:
-- Difficulties:
-- What changed:
+- Tool: git and GitHub (I opened the PR myself). I did not run `pr-precheck` on it, because my notes show no run.
+- What it produced: PR #188, opened Nov 22 and merged about eleven hours later, with no changes requested.
+- Difficulties: none met. The review had nothing to fix.
+- What changed: nothing in the PR. The gap is that no tool checked the PR package before I opened it; I would run `pr-precheck` first next time.
 
 ---
 
@@ -257,25 +250,23 @@ The owner merged the PR (merge commit 2e7cb55) and closed #107. I then applied t
 
 **Technical Skills Gained**
 
-[What you learned technically, named concretely.]
+How openbench loads plugins on demand: `load_plugins` loads each group once per process (`_LOADED`), returns early when `OPENBENCH_DISABLE_PLUGINS` is set, and raises `PluginError` for a plugin that fails, without caching the failure. Why a metric's declared `score_kind` matters: `binary` selects the exact McNemar test, while `unknown` falls back to interval-only analysis. How to test a bug that only shows in a new process, using fresh interpreters and a throwaway plugin on `PYTHONPATH` so nothing is installed. And how to remember a failed load safely with a module-level flag that is checked before the retry.
 
 **Challenges Overcome**
 
-[What was hard and how you solved it; point at the real events, the
-Toolkit blocks above are full of them.]
+My first search, over 29 company-backed repos, overwhelmed me, so I reset it on Nov 11 around products I would enjoy. My scout's accepts kept going stale (openslop #1221, then pi-mcp-extension #338 on Nov 25), so I learned to check the assignee, the state, and any merged PR right before claiming, and I added checks for it. The owner's broken-plugin requirement on #107 was a case my plan had missed, and I solved it with a flag that makes a failed load happen once. Last, I submitted Assignment 5 early by mistake on Nov 23, with most sections still blank, and scored 10 of 250. I am filling them in for a resubmission.
 
 **What I'd Do Differently Next Time**
 
-[Reflection on your process.]
+I would write the story as I work, not at the end, because the blank sections cost me almost all of my first score. I would apply the fixes I find in my scout as soon as I find them: I logged three problems on Nov 11 and Nov 15 and applied them on Nov 23, after the contribution, so they did not help me choose. I would run `repro-check`, `plan-check`, and `pr-precheck` before posting the reproduction, the plan, and the PR, and install the voice guard before claiming, not after. And I would check the deadline against the extension in writing before submitting.
 
 ---
 
 ## Resources Used
 
-[What actually helped, not a reading list. List things this story
-already shows you using: the doc you followed to set the environment
-up, the thread that explained the bug, the person who answered you.
-One real entry beats ten plausible ones.]
-
-- [Link to documentation that helped]
-- [Discussion, issue, or post that helped]
+- Issue #107, the task list and the files it named: https://github.com/lakshaychhaba0001-sys/openbench-ai/issues/107
+- The owner's reply to my claim, which approved my plan and added the broken-plugin requirement: https://github.com/lakshaychhaba0001-sys/openbench-ai/issues/107#issuecomment-6903124789
+- `docs/tutorial_custom_metric.md` in openbench-ai, whose commands I used to reproduce the bug
+- `src/openbench/plugins.py` and `create_metric` in `src/openbench/metrics/__init__.py`, which showed the plugin-loading pattern to copy
+- The owner's merge comment on PR #188, which confirmed the fix: https://github.com/lakshaychhaba0001-sys/openbench-ai/pull/188
+- The `gh search issues` manual, for the queries behind my scan: https://cli.github.com/manual/gh_search_issues
