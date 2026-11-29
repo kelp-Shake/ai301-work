@@ -103,19 +103,21 @@ and add the link the moment your claim lands.]
 
 **Problem Description**
 
-[In your own words, what is broken or missing?]
+openbench's `analyze` and `rank` commands choose a statistical test from each metric's declared `score_kind` (for example `binary`). For a metric that comes from an installed plugin, that declaration is never seen, because the code reads saved scores without loading plugins first. The metric is treated as `unknown`, and the report gets the weaker interval-only analysis.
 
 **Expected Behavior**
 
-[What should happen?]
+A plugin metric that declares `score_kind` as `binary` should be analyzed as `binary` in a fresh `openbench analyze` or `openbench rank` run, so it gets the exact McNemar test. A plugin that fails to load should not crash the command or be retried over and over.
 
 **Current Behavior**
 
-[What actually happens?]
+Before the fix, a plain `analyze` or `rank` on a plugin metric reported `score_kind: unknown`. The only workaround was a small launcher script in the custom metric tutorial that loaded plugins first and then called the CLI.
 
 **Affected Components**
 
-[Which parts of the codebase are involved?]
+- `metric_score_kind` in `src/openbench/itemscores.py`, which looks the metric up in `METRIC_REGISTRY` without loading plugins
+- `load_plugins` in `src/openbench/plugins.py`, the existing loader that `create_metric` already uses
+- `docs/tutorial_custom_metric.md` and `tests/test_custom_metric_tutorial.py`, which documented and tested the launcher workaround
 
 **Toolkit**
 
@@ -130,24 +132,21 @@ and add the link the moment your claim lands.]
 
 **Environment Setup**
 
-[What a stranger would need to stand this up: your operating system,
-the relevant versions (language, runtime, package manager, the project
-itself), and how you set the project up. Then the challenges you faced
-and how you solved them, or that none came up.]
+macOS (Darwin 25.6.0), Python 3.12.13 in a virtual environment, openbench 0.5.0 from a clone of the upstream repo at commit 95809bb, pytest 8.4.2, and ruff 0.17.5. I set the project up with `python -m pip install -e ".[dev]"`. For the reproduction I extracted the custom metric tutorial's files into a scratch folder outside the repo (`repro107/`) and installed its plugin into the same virtual environment with `pip install .`. One challenge: that plugin stayed installed in the virtual environment after the reproduction and could have affected the test runs, so I removed it before running the repo's tests.
 
 **Steps to Reproduce**
 
-1. [Step 1]
-2. [Step 2]
-3. [Observed result]
+1. In `repro107/`, run `pip install .` to install the tutorial's plugin metric, `tutorial_normalized_match`, then `python make_inputs.py` to create the inputs.
+2. Run `openbench evaluate` twice (a baseline and a challenger) with that metric.
+3. Run `openbench analyze --results baseline.json challenger.json --metrics tutorial_normalized_match --format json --output comparison.json`, then `openbench rank` on the same results.
+4. Observed: `comparison.json` and `ranking.json` both report `"score_kind": "unknown"`.
+5. Run the same comparison through the tutorial's launcher, `python openbench_with_plugins.py analyze ...`, which calls `load_plugins("metrics")` first. Observed: `comparison-binary.json` reports `"score_kind": "binary"`.
 
 **Reproduction Evidence**
 
-- **Commit showing reproduction:** [link to commit in your fork]
-- **Screenshots/logs:** [if applicable]
-- **My findings:** [what you discovered during reproduction; an
-  honest, evidenced cannot-reproduce that led you to re-pick or ask
-  the maintainer belongs here and costs you nothing]
+- **Commit showing reproduction:** none for the reproduction itself, because I ran it in a scratch folder outside the repo. The fix commit, which holds the new tests that fail without the fix, is https://github.com/kelp-Shake/openbench-ai/commit/9b456464aaeda7df807aa04f2d2924170eb52cc1
+- **Screenshots/logs:** `repro107/comparison.json` and `ranking.json` (`unknown`) against `comparison-binary.json` (`binary`). I also ran a larger comparison in `run-107/` with two local models on 120 cleaned answers each; `before-v3.json` reports `unknown` and `before-launcher-v3.json` reports `binary`.
+- **My findings:** the bug is real and matches the issue exactly: the same results, the same metric, and only whether plugins were loaded decides `unknown` or `binary`. I reproduced it by hand and did not use `repro-check` on it.
 
 **Toolkit**
 
@@ -162,22 +161,20 @@ and how you solved them, or that none came up.]
 
 **Analysis**
 
-[Your analysis of the root cause: what is causing the issue, traced
-to the files and functions involved.]
+`metric_score_kind` in `src/openbench/itemscores.py` (around lines 32-38) looks the metric name up in `METRIC_REGISTRY`. In a fresh process, plugin metrics are not in that registry yet, because plugins are only loaded on demand by `create_metric` through `load_plugins("metrics")`. `analyze` and `rank` never go through `create_metric`, so the lookup misses and the kind falls back to `unknown`. I confirmed in `src/openbench/plugins.py` that `load_plugins` loads each group at most once per process, returns early when `OPENBENCH_DISABLE_PLUGINS` is set, and raises `PluginError` for a plugin that fails to import without recording the group as loaded.
 
 **Proposed Solution**
 
-[High-level description of your fix approach, and what you are
-deliberately NOT changing.]
+In `metric_score_kind`, when the name is not registered, call `load_plugins("metrics")` once and look again, the same pattern `create_metric` uses. Catch `PluginError` and keep returning `unknown`. Remember a failed load so it is attempted once, not on every lookup. I am deliberately not changing `plugins.py`: the failure flag lives in `itemscores.py` to stay inside this issue.
 
 **Implementation Plan**
 
-1. [Modify file X to do Y]
-2. [Add or change Z]
-3. [Update tests]
+1. In `metric_score_kind`, load metric plugins when the name is missing, catch `PluginError`, and return `unknown` on failure.
+2. Add a module-level `_plugin_load_failed` flag so a broken plugin is not retried on every lookup.
+3. Add `tests/test_metric_score_kind_plugins.py`, using a throwaway plugin on `PYTHONPATH` and fresh interpreters.
+4. Remove the launcher workaround from `docs/tutorial_custom_metric.md` and update `tests/test_custom_metric_tutorial.py`.
 
-[Record deviations here as they happen: what changed mid-build and
-why. A recorded deviation is honest work; silent drift is not.]
+Deviation: step 2 was not in my first plan, which I posted in my claim comment. The owner replied with it on Nov 15 ("make sure a broken plugin doesn't trigger a fresh load attempt for every metric lookup"), because `load_plugins` does not cache a failed group, and I added it.
 
 **Toolkit**
 
@@ -190,10 +187,15 @@ why. A recorded deviation is honest work; silent drift is not.]
 
 ## Testing Strategy
 
-[What observable checks prove the fix: your reproduction steps re-run
-against the built change (before and after), and the repo's own test
-suite or checks with the outcome shown. "Tests pass" with nothing
-observable named is not a strategy.]
+The new tests re-run the reproduction in fresh interpreters, because the bug only shows in a new process. Five tests in `tests/test_metric_score_kind_plugins.py`:
+
+- a full `evaluate` followed by `analyze` reports `binary` (this failed before the fix with `unknown`)
+- with plugins disabled the kind stays `unknown`, and with them enabled it is `binary`
+- a plugin that fails to load gives `unknown` with no crash, and a built-in metric still reports its own kind
+- a broken plugin is attempted once across several lookups
+- a metric that is already registered never calls `load_plugins`
+
+The tutorial test, which now asserts `score_kind` is `binary` on the plain `comparison.json` and `ranking.json`, also failed without the fix and passes with it. Against the repo's own checks: `pytest -W error::SyntaxWarning` gave 724 passed and 19 skipped, and `ruff check src tests examples scripts` passed. I did not rerun the real-model comparison from `run-107/` after the fix; the before and after evidence is the tests above.
 
 **Toolkit**
 
@@ -209,13 +211,21 @@ observable named is not a strategy.]
 [A running log, added to as you work. Date each entry. What you
 built, decisions you made when you made them, wrong turns included.]
 
-**[Date]**
+**Nov 15**
 
-[Entry]
+Dropped flisk #4190 because half of it looked already fixed, and picked openbench-ai #107 from my scan (rank 4). I checked by hand that `metric_score_kind` still does not load plugins, and that nobody was on the issue: no assignee, no comments, no open PRs. I read `load_plugins` and found that a failed group is not cached. I reproduced the bug with the tutorial (`unknown` on plain `analyze`, `binary` through the launcher), and posted my claim at 22:24 UTC with a plan and a one-week promise. The owner replied an hour later with the broken-plugin requirement.
 
-**[Date]**
+**Nov 20**
 
-[Entry]
+Wrote the fix in `itemscores.py` with the `_plugin_load_failed` flag, the five new tests, the tutorial test change, and the tutorial edit, on branch `fix/107-plugin-score-kind`. I removed the leftover tutorial plugin from my virtual environment so the tests ran without it, and did not commit until the fix was done.
+
+**Nov 22**
+
+Committed (9b45646) and opened PR #188 from my fork: 724 passed, 19 skipped, ruff clean. I put the flag in `itemscores.py` rather than `plugins.py` to stay inside the issue, and said in the PR that I would move it if the owner preferred.
+
+**Nov 23**
+
+The owner merged the PR (merge commit 2e7cb55) and closed #107. I then applied the three scout fixes I had logged but not applied: the merged-PR rule, the `still-exists` check, and the tie-break.
 
 **Toolkit**
 
@@ -228,20 +238,17 @@ built, decisions you made when you made them, wrong turns included.]
 
 ## Pull Request
 
-**PR Link:** [GitHub PR URL when opened]
+**PR Link:** https://github.com/lakshaychhaba0001-sys/openbench-ai/pull/188
 
-**PR Description:** [what the PR says; much of the content above
-adapts into it]
+**PR Description:** The description starts with "Fixes #107". It explains what was wrong (`metric_score_kind` looked a metric up in `METRIC_REGISTRY` without loading plugins, so a fresh `analyze` or `rank` reported `unknown`), then what changed: plugins are loaded once when the name is missing, a failed load leaves the kind `unknown`, a `_plugin_load_failed` flag stops a broken plugin from being retried on every lookup, and the launcher workaround is removed from the tutorial and its test. It then lists the five new tests and the results (`pytest -W error::SyntaxWarning`: 724 passed, 19 skipped; `ruff check`: passed), and offers to move the failure flag next to `_LOADED` in `plugins.py` if the owner prefers.
 
 **Maintainer Feedback:**
 
-- [Date]: [feedback received, or "none yet"; silence is a normal
-  state and costs you nothing]
-- [Date]: [how you addressed it]
+- Nov 15: on the issue thread, the owner answered my claim ("It's yours, thanks! The plan looks right") and added one requirement: a broken plugin must not trigger a fresh load attempt on every metric lookup.
+- Nov 20 to 22: I addressed it with the `_plugin_load_failed` flag and a test that a broken plugin is attempted once, and I described it in the PR.
+- Nov 23: the owner merged the PR and commented that it "fixes a real statistical bug: plugin metrics now get the exact McNemar test they declare," praised the broken-plugin handling and the fresh-interpreter tests, and suggested #180 as another issue. No changes were requested.
 
-**Status:** [Awaiting review / Iterating / Merged / Closed. The
-status is a fact you record, never a grade: the PR is graded as
-opened.]
+**Status:** Merged on Nov 23 (merge commit 2e7cb55). Issue #107 is closed.
 
 **Toolkit**
 
