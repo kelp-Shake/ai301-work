@@ -1,4 +1,4 @@
-# Contribution: [Issue Title]
+# Contribution: analyze and rank: use the score kind declared by plugin metrics
 
 Path: `beat-2-contribution/contribution-story.md`
 
@@ -8,11 +8,10 @@ format criteria grade exactly that. Your course repo link is the whole submissio
 files and no evidence uploads are part of Assignment 5.
 
 **Contribution Number:** [1]
-**Student:** [Student name]
-**GitHub Username:** [your GitHub username, exactly as it appears on your profile - no @, no
-profile URL. Your comments upstream are identified by this name.]
-**Issue:** [GitHub issue link]
-**Pull Request:** [GitHub PR link, once opened]
+**Student:** Rachel
+**GitHub Username:** kelp-Shake
+**Issue:** https://github.com/lakshaychhaba0001-sys/openbench-ai/issues/107
+**Pull Request:** https://github.com/lakshaychhaba0001-sys/openbench-ai/pull/188
 
 One repository, built across units 5 to 8, telling the whole story of your real
 contribution. Fill it as you work, not at the end — the sections below ask for evidence that
